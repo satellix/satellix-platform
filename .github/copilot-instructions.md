@@ -6,11 +6,10 @@ Satellix is a satellite tracking and prediction platform developed as a universi
 
 The application uses a microservice-oriented architecture.
 
-The planned MVP consists of three services:
+The planned MVP consists of two services:
 
-1. **Identity Service** — Authentication, authorization, and user management.
-2. **Satellite Service** — Communication with external satellite data providers, satellite tracking, and pass predictions.
-3. **Notification Service** — User subscriptions and notifications for events such as upcoming satellite passes over selected locations.
+1. **Satellite Service** — Communication with external satellite data providers, satellite tracking, and pass predictions.
+2. **Notification Service** — User subscriptions and notifications for events such as upcoming satellite passes over selected locations.
 
 The project emphasizes software engineering best practices, maintainability, testability, and clear architectural boundaries.
 

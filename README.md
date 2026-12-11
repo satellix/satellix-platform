@@ -12,6 +12,10 @@ It aims to let users:
 \- View upcoming satellite passes for selected locations.\
 \- Subscribe to notifications about upcoming passes.
 
+### Team
+
+I (Matevž Kovačič) am the sole team member and own all microservices.
+
 ### Documentation
 
 For technical details, architecture, and API specifications, see the [project documentation](/docs/).
