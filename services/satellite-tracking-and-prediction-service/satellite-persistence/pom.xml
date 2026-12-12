@@ -12,6 +12,25 @@
     <artifactId>satellite-persistence</artifactId>
     <packaging>jar</packaging>
 
+    <dependencies>
+        <!-- Liquibase specific dependencies [https://quarkus.io/guides/liquibase/] -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-liquibase</artifactId>
+        </dependency>
+
+        <!-- JDBC driver dependencies -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-jdbc-postgresql</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-orm</artifactId>
+        </dependency>
+    </dependencies>
+
     <build>
         <plugins>
             <plugin>
@@ -27,7 +46,5 @@
             </plugin>
         </plugins>
     </build>
-
-    <!-- dodaj PostgreSQL, nek object relational mapper, ...-->
 
 </project>

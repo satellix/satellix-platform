@@ -1,59 +1,47 @@
 package si.satellix.satellite.api;
 
-import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
 import si.satellix.satellite.api.generated.SatellitesApi;
 import si.satellix.satellite.api.generated.model.SatelliteDetail;
 import si.satellix.satellite.api.generated.model.SatelliteSummary;
 import si.satellix.satellite.api.generated.model.SatellitesPage;
+import si.satellix.satellite.services.SatelliteCatalogEntry;
+import si.satellix.satellite.services.SatelliteCatalogService;
 
-import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
 @ApplicationScoped
 public class SatelliteResource implements SatellitesApi {
-    private List<SatelliteDetail> satellitesDetails;
-    private List<SatelliteSummary> satellitesSummaries;
+    private final List<SatelliteSummary> satellitesSummaries = List.of(
+            new SatelliteSummary(25544, "ISS (ZARYA)"),
+            new SatelliteSummary(20580, "HUBBLE")
+    );
 
-    @PostConstruct
-    void loadSatelliteData(){
-        SatelliteDetail iss = new SatelliteDetail();
-        iss.setNoradId(25544);
-        iss.setName("ISS (ZARYA)");
-        iss.setInternationalDesignator("1998-067A");
-        iss.setOwner("Demo owner");
-        iss.setLaunchDate(LocalDate.of(1998, 11, 20));
-        iss.setOrbitalPeriodMinutes(new BigDecimal("92.94"));
+    private final SatelliteCatalogService satelliteCatalogService;
 
-        SatelliteDetail hubble = new SatelliteDetail();
-        hubble.setNoradId(20580);
-        hubble.setName("HUBBLE");
-        hubble.setInternationalDesignator("1990-037B");
-        hubble.setOwner("Demo owner");
-        hubble.setLaunchDate(LocalDate.of(1990, 4, 24));
-        hubble.setOrbitalPeriodMinutes(new BigDecimal("95.40"));
-
-        this.satellitesDetails = List.of(iss, hubble);
-
-        this.satellitesSummaries = List.of(
-                new SatelliteSummary(iss.getNoradId(), iss.getName()),
-                new SatelliteSummary(hubble.getNoradId(), hubble.getName())
-        );
+    @Inject
+    public SatelliteResource(SatelliteCatalogService satelliteCatalogService) {
+        this.satelliteCatalogService = satelliteCatalogService;
     }
+
 
     @Override
     public SatelliteDetail getSatellite(Integer noradId) {
-        for (SatelliteDetail satellite : satellitesDetails) {
-            if(satellite.getNoradId().equals(noradId)) {
-                return satellite;
-            }
-        }
+        SatelliteCatalogEntry satellite = satelliteCatalogService.findByNoradId(noradId)
+                .orElseThrow(() -> new NotFoundException("Satellite with norad id " + noradId + " not found"));
 
-        throw new NotFoundException("Satellite not found");
+        return new SatelliteDetail(
+                satellite.noradId(),
+                satellite.name(),
+                satellite.internationalDesignator(),
+                satellite.owner(),
+                satellite.launchDate(),
+                satellite.orbitalPeriodMinutes()
+        );
     }
 
     @Override
