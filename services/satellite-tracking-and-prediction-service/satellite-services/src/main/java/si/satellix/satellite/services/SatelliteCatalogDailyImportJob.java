@@ -53,7 +53,7 @@ public class SatelliteCatalogDailyImportJob {
             pausedAfterHttpError = true;
             LOG.log(Level.ERROR, "SATCAT import paused after HTTP " + e.getStatusCode() + " from " + e.getUrl());
         } catch (Exception e) {
-            LOG.log(Level.ERROR, e.getMessage());
+LOG.log(Level.ERROR, "SATCAT import failed", e);
         }
     }
 }
