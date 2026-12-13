@@ -2,6 +2,7 @@ package si.satellix.satellite.api;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 import si.satellix.satellite.api.generated.SatellitesApi;
 import si.satellix.satellite.api.generated.model.SatelliteDetail;
@@ -10,17 +11,11 @@ import si.satellix.satellite.api.generated.model.SatellitesPage;
 import si.satellix.satellite.services.SatelliteCatalogEntry;
 import si.satellix.satellite.services.SatelliteCatalogService;
 
-import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.util.List;
+import java.time.ZoneOffset;
 
 @ApplicationScoped
 public class SatelliteResource implements SatellitesApi {
-    private final List<SatelliteSummary> satellitesSummaries = List.of(
-            new SatelliteSummary(25544, "ISS (ZARYA)"),
-            new SatelliteSummary(20580, "HUBBLE")
-    );
-
     private final SatelliteCatalogService satelliteCatalogService;
 
     @Inject
@@ -46,14 +41,29 @@ public class SatelliteResource implements SatellitesApi {
 
     @Override
     public SatellitesPage listSatellites(Integer noradId, String name, Integer offset, Integer limit, String sort) {
+        boolean sortByName = switch (sort) {
+            case "noradId", "-noradId" -> false;
+            case "name", "-name" -> true;
+            default -> throw new BadRequestException("sort must be one of: noradId, -noradId, name, -name");
+        };
+
+        boolean descending = sort.startsWith("-");
+
+        SatelliteCatalogService.Page result = satelliteCatalogService.listSatellites(
+                noradId, name, offset, limit, sortByName, descending
+        );
+
         SatellitesPage page = new SatellitesPage();
-        page.setItems(this.satellitesSummaries);
-        page.setOffset(0);
-        page.setLimit(20);
-        page.setTotalItems(this.satellitesSummaries.size());
-        page.setHasNext(false);
-        page.setNextOffset(null);
-        page.setCatalogSyncedAt(OffsetDateTime.now(Clock.systemUTC()));
+        page.setItems(result.items().stream()
+                .map(satellite -> new SatelliteSummary(satellite.noradId(), satellite.name()))
+                .toList()
+        );
+        page.setOffset(offset);
+        page.setLimit(limit);
+        page.setTotalItems(result.totalItems());
+        page.setHasNext(result.nextOffset() != null);
+        page.setNextOffset(result.nextOffset());
+        page.setCatalogSyncedAt(OffsetDateTime.ofInstant(result.syncedAt(), ZoneOffset.UTC));
 
         return page;
     }

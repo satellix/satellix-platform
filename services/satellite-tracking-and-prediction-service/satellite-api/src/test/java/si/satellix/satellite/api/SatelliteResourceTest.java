@@ -22,20 +22,85 @@ public class SatelliteResourceTest {
     EntityManager em;
 
     @Test
-    void listSatellitesReturnsIssAndHubble() {
+    void listSatellitesBeforeFirstImportReturnsServiceUnavailable() {
         given()
                 .accept("application/json")
                 .when()
                 .get("/v1/satellites")
                 .then()
-                .statusCode(200)
-                .contentType("application/json")
-                .body("items.size()", is(2))
-                .body("items.noradId", containsInAnyOrder(25544, 20580))
-                .body("offset", is(0))
-                .body("totalItems", is(2))
-                .body("hasNext", is(false))
-                .body("nextOffset", nullValue());
+                .statusCode(503)
+                .contentType("application/problem+json")
+                .body("type", is("about:blank"))
+                .body("title", is("Service Unavailable"))
+                .body("status", is(503));
+    }
+
+    @Test
+    void listSatellitesAfterImportAppliesBothFiltersAndPagination() {
+        withImportedCatalog(() -> {
+            String expectedSyncedAt = "2026-11-01T11:00:00Z";
+
+            // zaradi razlicnih casov lahko zaznamo menjavo stolpcev
+            QuarkusTransaction.requiringNew().run(() -> em.createNativeQuery("""
+                            UPDATE satellite_catalog_sync
+                            SET source_modified_at = TIMESTAMPTZ '2026-11-01 10:00:00+00',
+                                synced_at = CAST(?1 AS timestamptz)
+                            WHERE id = 1
+                            """)
+                    .setParameter(1, expectedSyncedAt)
+                    .executeUpdate());
+
+            given()
+                    .accept("application/json")
+                    .queryParam("noradId", presentSatelliteNoradId)
+                    .queryParam("name", "cAtAlOg") // preveri case insensitivnost
+                    .queryParam("offset", 0)
+                    .queryParam("limit", 1)
+                    .get("/v1/satellites")
+                    .then()
+                    .statusCode(200)
+                    .contentType("application/json")
+                    .body("items.noradId", contains(presentSatelliteNoradId))
+                    .body("items.name", contains(presentSatelliteName))
+                    .body("offset", is(0))
+                    .body("limit", is(1))
+                    .body("totalItems", is(1))
+                    .body("hasNext", is(false))
+                    .body("$", hasEntry(is("nextOffset"), nullValue()))
+                    .body("catalogSyncedAt", is(expectedSyncedAt));
+
+            given()
+                    .queryParam("noradId", presentSatelliteNoradId)
+                    .queryParam("name", "HUBBLE")
+                    .get("/v1/satellites")
+                    .then()
+                    .statusCode(200)
+                    .body("items", empty())
+                    .body("totalItems", is(0));
+
+            given()
+                    .queryParam("noradId", notPresentSatelliteNoradId)
+                    .queryParam("name", "cAtAlOg")
+                    .get("/v1/satellites")
+                    .then()
+                    .statusCode(200)
+                    .body("items", empty())
+                    .body("totalItems", is(0));
+
+            given()
+                    .queryParam("noradId", presentSatelliteNoradId)
+                    .queryParam("name", "cAtAlOg")
+                    .queryParam("offset", 1)
+                    .queryParam("limit", 1)
+                    .get("/v1/satellites")
+                    .then()
+                    .statusCode(200)
+                    .body("items", empty())
+                    .body("offset", is(1))
+                    .body("totalItems", is(1))
+                    .body("hasNext", is(false))
+                    .body("$", hasEntry(is("nextOffset"), nullValue()));
+        });
     }
 
     @Test
@@ -95,7 +160,8 @@ public class SatelliteResourceTest {
                         .then()
                         .statusCode(404)
                         .contentType("application/problem+json")
-                        .body("status", is(404)));
+                        .body("status", is(404))
+        );
     }
 
     @Test
