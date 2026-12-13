@@ -27,6 +27,10 @@ public class SatelliteCatalogSyncState {
         return sourceModifiedAt;
     }
 
+    Instant getSyncedAt() {
+        return syncedAt;
+    }
+
     void markImported(Instant sourceModifiedAt) {
         this.sourceModifiedAt = sourceModifiedAt;
         this.syncedAt = Instant.now();

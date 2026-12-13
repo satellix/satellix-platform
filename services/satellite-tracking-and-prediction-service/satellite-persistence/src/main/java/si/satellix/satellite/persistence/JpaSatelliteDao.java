@@ -4,8 +4,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,7 +26,6 @@ public class JpaSatelliteDao implements SatelliteDao {
 
     @Override
     public Optional<SatelliteEntity> findByNoradId(int noradId) {
-
         SatelliteEntity satellite = em.createQuery("""
                         SELECT s
                         FROM SatelliteEntity s
@@ -34,6 +35,66 @@ public class JpaSatelliteDao implements SatelliteDao {
                 .getSingleResultOrNull();
 
         return Optional.ofNullable(satellite);
+    }
+
+    @Override
+    public Optional<Page> findPage(
+            Integer noradId, String name, int offset,
+            int limit, boolean sortByName, boolean descending
+    ) {
+        SatelliteCatalogSyncState syncState = em.find(
+                SatelliteCatalogSyncState.class,
+                SatelliteCatalogSyncState.CATALOG_ID,
+                LockModeType.PESSIMISTIC_READ
+        );
+
+        Instant syncedAt = syncState.getSyncedAt();
+        if (syncedAt == null) {
+            return Optional.empty();
+        }
+
+        if (name != null && name.indexOf('\0') >= 0) {
+            return Optional.of(new Page(List.of(), 0, syncedAt));
+        }
+
+        String fromAndFilters = " FROM SatelliteEntity s WHERE 1 = 1";
+        Map<String, Object> parameters = new HashMap<>();
+
+        if (noradId != null) {
+            fromAndFilters += " AND s.noradId = :noradId";
+            parameters.put("noradId", noradId);
+        }
+
+        if (name != null) {
+            fromAndFilters += " AND LOCATE(LOWER(:name), LOWER(s.name)) > 0";
+            parameters.put("name", name);
+        }
+        String direction = descending ? "DESC" : "ASC";
+        String orderBy = sortByName
+                ? "s.name " + direction + ", s.noradId ASC"
+                : "s.noradId " + direction;
+
+        TypedQuery<SatelliteEntity> itemsQuery = em.createQuery(
+                "SELECT s" + fromAndFilters + " ORDER BY " + orderBy,
+                SatelliteEntity.class
+        );
+
+        TypedQuery<Long> countQuery = em.createQuery(
+                "SELECT COUNT(s)" + fromAndFilters,
+                Long.class
+        );
+
+        parameters.forEach(itemsQuery::setParameter);
+        parameters.forEach(countQuery::setParameter);
+
+        List<SatelliteEntity> items = itemsQuery
+                .setFirstResult(offset)
+                .setMaxResults(limit)
+                .getResultList();
+
+        long totalItems = countQuery.getSingleResult();
+
+        return Optional.of(new Page(items, totalItems, syncedAt));
     }
 
     @Override
@@ -77,7 +138,7 @@ public class JpaSatelliteDao implements SatelliteDao {
             if (existing == null) {
                 // insertamo v database ker je remove iz existing mape vrnil null -> torej tega satelita ni v starejsi verziji
                 em.persist(candidate);
-            } else{
+            } else {
                 existing.updateDetailsFrom(candidate);
             }
         }
