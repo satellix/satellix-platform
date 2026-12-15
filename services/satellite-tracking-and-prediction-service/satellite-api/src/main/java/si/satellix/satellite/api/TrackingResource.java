@@ -1,48 +1,59 @@
 package si.satellix.satellite.api;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
 import si.satellix.satellite.api.generated.TrackingApi;
 import si.satellix.satellite.api.generated.model.GeographicPosition;
 import si.satellix.satellite.api.generated.model.SatellitePositions;
 import si.satellix.satellite.api.generated.model.TrajectoryPoint;
+import si.satellix.satellite.services.N2YOClient;
+import si.satellix.satellite.services.SatelliteCatalogEntry;
+import si.satellix.satellite.services.SatelliteCatalogService;
+import si.satellix.satellite.services.error.SatelliteCatalogUnavailableException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @ApplicationScoped
 @Path("/satellites/{noradId}/positions")
 public class TrackingResource implements TrackingApi {
+    private final SatelliteCatalogService satelliteCatalogService;
+    private final N2YOClient n2yoClient;
+
+    @Inject
+    public TrackingResource(SatelliteCatalogService satelliteCatalogService, N2YOClient n2yoClient) {
+        this.satelliteCatalogService = satelliteCatalogService;
+        this.n2yoClient = n2yoClient;
+    }
+
     @Override
     public SatellitePositions getSatellitePositions(Integer noradId) {
-        if (!Integer.valueOf(25544).equals(noradId) && !Integer.valueOf(20580).equals(noradId)) {
-            throw new NotFoundException("Satellite not found");
-        }
+        satelliteCatalogService.findByNoradId(noradId)
+                .orElseThrow(() -> new NotFoundException(
+                        "Satellite with norad id " + noradId + " not found")
+                );
 
-        GeographicPosition currentPosition = new GeographicPosition();
-        currentPosition.setTimestamp(OffsetDateTime.now(Clock.systemUTC()));
-        currentPosition.setLatitude(new BigDecimal("46.05"));
-        currentPosition.setLongitude(new BigDecimal("14.51"));
-        currentPosition.setAltitudeKm(new BigDecimal("420.00"));
+        N2YOClient.Positions positions = n2yoClient.getPositions(noradId);
 
-        // 10 sekund po current position
-        TrajectoryPoint firstPoint = new TrajectoryPoint();
-        firstPoint.setLatitude(new BigDecimal("46.30"));
-        firstPoint.setLongitude(new BigDecimal("15.20"));
+        GeographicPosition currentPosition = new GeographicPosition(
+                positions.timestamp(),
+                positions.current().latitude(),
+                positions.current().longitude(),
+                positions.altitude()
+        );
 
-        // 20 sekund po current position
-        TrajectoryPoint secondPoint = new TrajectoryPoint();
-        secondPoint.setLatitude(new BigDecimal("46.55"));
-        secondPoint.setLongitude(new BigDecimal("15.90"));
-
-        SatellitePositions positions = new SatellitePositions();
-        positions.setNoradId(noradId);
-        positions.setCurrentPosition(currentPosition);
-        positions.setTrajectory(List.of(firstPoint, secondPoint));
-
-        return positions;
+        return new SatellitePositions(
+                noradId,
+                currentPosition,
+                positions.trajectory().stream().map(groundPoint -> new TrajectoryPoint(
+                        groundPoint.latitude(),
+                        groundPoint.longitude()
+                )).toList()
+        );
     }
 }
