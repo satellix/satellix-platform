@@ -9,15 +9,7 @@ import si.satellix.satellite.api.generated.model.GeographicPosition;
 import si.satellix.satellite.api.generated.model.SatellitePositions;
 import si.satellix.satellite.api.generated.model.TrajectoryPoint;
 import si.satellix.satellite.services.N2YOClient;
-import si.satellix.satellite.services.SatelliteCatalogEntry;
 import si.satellix.satellite.services.SatelliteCatalogService;
-import si.satellix.satellite.services.error.SatelliteCatalogUnavailableException;
-
-import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.Optional;
 
 @ApplicationScoped
 @Path("/satellites/{noradId}/positions")
