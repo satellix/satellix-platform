@@ -10,7 +10,6 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 import si.satellix.satellite.api.generated.model.Problem;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -21,11 +20,11 @@ import java.util.concurrent.TimeUnit;
 @Provider
 @ApplicationScoped
 public class IPRateLimitFilter implements ContainerRequestFilter {
-    private static final int REQUESTS_PER_WINDOW = 20;
-    private static final long WINDOW_NANOSECONDS = TimeUnit.MINUTES.toNanos(1);
+    public static final int REQUESTS_PER_WINDOW = 20;
+    public static final long WINDOW_NANOSECONDS = TimeUnit.MINUTES.toNanos(1);
 
     private final Map<String, Integer> requestsByIP = new HashMap<>();
-    private static long windowStartedAt = System.nanoTime();
+    private long windowStartedAt = System.nanoTime();
 
     // ena instanca je narejena za vsak request
     @Context
@@ -35,7 +34,7 @@ public class IPRateLimitFilter implements ContainerRequestFilter {
     ResourceInfo resourceInfo;
 
     @Override
-    public void filter(ContainerRequestContext requestContext) throws IOException {
+    public void filter(ContainerRequestContext requestContext) {
         Class<?> resource = resourceInfo.getResourceClass();
         if (resource != SatelliteResource.class
                 && resource != TrackingResource.class
