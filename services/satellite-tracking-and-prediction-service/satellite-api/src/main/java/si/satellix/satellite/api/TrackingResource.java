@@ -26,7 +26,7 @@ public class TrackingResource implements TrackingApi {
     private final N2YOClient n2yoClient;
 
     @Inject
-    public TrackingResource(SatelliteCatalogService satelliteCatalogService, N2YOClient n2yoClient, N2YOClient n2YOClient) {
+    public TrackingResource(SatelliteCatalogService satelliteCatalogService, N2YOClient n2yoClient) {
         this.satelliteCatalogService = satelliteCatalogService;
         this.n2yoClient = n2yoClient;
     }
