@@ -6,14 +6,12 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.UUID;
-
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static si.satellix.satellite.test.SatelliteCatalogFixture.withImportedCatalog;
 
 @QuarkusTest
 public class SatelliteResourceTest {
-
     private static final int presentSatelliteNoradId = 999998;
     private static final String presentSatelliteName = "Test catalog satellite";
     private static final int notPresentSatelliteNoradId = 999999;
@@ -37,7 +35,7 @@ public class SatelliteResourceTest {
 
     @Test
     void listSatellitesAfterImportAppliesBothFiltersAndPagination() {
-        withImportedCatalog(() -> {
+        withImportedCatalog(em, presentSatelliteNoradId, presentSatelliteName, () -> {
             String expectedSyncedAt = "2026-11-01T11:00:00Z";
 
             // zaradi razlicnih casov lahko zaznamo menjavo stolpcev
@@ -134,7 +132,7 @@ public class SatelliteResourceTest {
 
     @Test
     void getSatelliteByIdReturnsSatellite() {
-        withImportedCatalog(() ->
+        withImportedCatalog(em, presentSatelliteNoradId, presentSatelliteName, () ->
                 given()
                         .accept("application/json")
                         .pathParam("noradId", presentSatelliteNoradId)
@@ -151,7 +149,7 @@ public class SatelliteResourceTest {
 
     @Test
     void getSatelliteByIdReturnsNotFound() {
-        withImportedCatalog(() ->
+        withImportedCatalog(em, presentSatelliteNoradId, presentSatelliteName, () ->
                 given()
                         .accept("application/problem+json")
                         .pathParam("noradId", notPresentSatelliteNoradId)
@@ -177,52 +175,5 @@ public class SatelliteResourceTest {
                 .body("type", is("about:blank"))
                 .body("title", is("Service Unavailable"))
                 .body("status", is(503));
-    }
-
-    // #DISCLOSURE:AI
-    // uporabljen za koncept Runnable
-    //
-    // helper za vse teste ki rabijo da je baza ze populirana (npr. za 404 vs 503 teste, 200, ...)
-    private void withImportedCatalog(Runnable testLogic) {
-        UUID rowId = UUID.randomUUID();
-
-        QuarkusTransaction.requiringNew().run(() -> {
-            em.createNativeQuery("""
-                            INSERT INTO satellite (id, norad_id, name)
-                            VALUES (?1, ?2, ?3)
-                            """)
-                    .setParameter(1, rowId)
-                    .setParameter(2, presentSatelliteNoradId)
-                    .setParameter(3, presentSatelliteName)
-                    .executeUpdate();
-
-            em.createNativeQuery("""
-                            UPDATE satellite_catalog_sync
-                            SET source_modified_at = CURRENT_TIMESTAMP,
-                                synced_at = CURRENT_TIMESTAMP
-                            WHERE id = 1
-                            """)
-                    .executeUpdate();
-        });
-
-        try {
-            testLogic.run();
-        } finally {
-            // ~rollback
-            QuarkusTransaction.requiringNew().run(() -> {
-                em.createNativeQuery("""
-                                DELETE FROM satellite WHERE id = ?1""")
-                        .setParameter(1, rowId)
-                        .executeUpdate();
-
-                em.createNativeQuery("""
-                                UPDATE satellite_catalog_sync
-                                SET source_modified_at = NULL,
-                                    synced_at = NULL
-                                WHERE id = 1
-                                """)
-                        .executeUpdate();
-            });
-        }
     }
 }
