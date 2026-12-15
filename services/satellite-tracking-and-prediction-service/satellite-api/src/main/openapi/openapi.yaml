@@ -592,11 +592,11 @@ components:
                 startTime:
                     type: string
                     format: date-time
-                    description: Start of optical visibility, UTC.
+                    description: Start of the pass reported by N2YO, UTC.
                 endTime:
                     type: string
                     format: date-time
-                    description: End of optical visibility, UTC.
+                    description: End of the pass reported by N2YO, UTC.
                 maxElevationDegrees:
                     type: number
                     minimum: 0

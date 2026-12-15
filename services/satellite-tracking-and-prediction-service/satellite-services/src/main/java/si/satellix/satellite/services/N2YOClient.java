@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +25,9 @@ public class N2YOClient {
     private static final int POSITION_SAMPLES = 300; // max
     private static final int TRAJECTORY_STEP_SECONDS = 10;
     private static final int REQUEST_TIMEOUT_MILLISECONDS = 5000;
+
+    private static final int PASSES_MIN_VISIBLE_SECONDS = 60; // [1, 300] - 60 po openapi pogodbi 14.12.2026
+    private static final BigDecimal PASSES_MIN_ELEVATION_DEGREES = BigDecimal.TEN;
 
     public record GroundPoint(
             BigDecimal latitude,
@@ -36,6 +40,13 @@ public class N2YOClient {
             GroundPoint current,
             BigDecimal altitude,
             List<GroundPoint> trajectory
+    ) {
+    }
+
+    public record Pass(
+            OffsetDateTime startTime,
+            OffsetDateTime endTime,
+            BigDecimal maxElevationDegrees
     ) {
     }
 
@@ -68,7 +79,7 @@ public class N2YOClient {
         }
 
         JsonNode firstSample = samples.get(0);
-        long currentEpochSecond = epochSecond(firstSample);
+        long currentEpochSecond = epochSecond(firstSample.path("timestamp"));
         OffsetDateTime timestamp = toUtc(currentEpochSecond);
         GroundPoint current = groundPoint(firstSample);
         BigDecimal altitudeKm = number(firstSample.path("sataltitude"));
@@ -83,13 +94,81 @@ public class N2YOClient {
         return new Positions(timestamp, current, altitudeKm, trajectory);
     }
 
+    private static <T> String prepend(T pp) {
+        return "/" + pp;
+    }
+
+    public List<Pass> getPasses(int noradId, double latitude, double longitude, double altitude, int days) {
+        JsonNode response = getJson(
+                "/visualpasses"
+                        + prepend(noradId)
+                        + prepend(latitude)
+                        + prepend(longitude)
+                        + prepend(altitude)
+                        + prepend(days)
+                        + prepend(PASSES_MIN_VISIBLE_SECONDS)
+        );
+        JsonNode satelliteId = response.path("info").path("satid");
+        JsonNode passesCount = response.path("info").path("passescount");
+        JsonNode passes = response.path("passes");
+
+        if (!satelliteId.isIntegralNumber() || !satelliteId.canConvertToInt()
+                || satelliteId.intValue() != noradId
+                || !passesCount.isIntegralNumber() || !passesCount.canConvertToInt()
+                || passesCount.intValue() < 0) {
+            throw N2YOException.badResponse();
+        }
+
+        int count = passesCount.intValue();
+
+        /* primer izpisa ko ni nobenega vidnega preleta -> polja passes sploh ni -> po pogodbi mora biti 200 + []
+        {
+            "info": {
+                "satid": 25544,
+                "satname": "SPACE STATION",
+                "transactionscount": 11,
+                "passescount": 0
+            }
+        }
+        */
+        if (count == 0 && passes.isMissingNode()) {
+            return List.of();
+        }
+
+        if (!passes.isArray() || passes.size() != count) {
+            throw N2YOException.badResponse();
+        }
+
+        List<Pass> passesList = new ArrayList<>();
+        for (JsonNode pass : passes) {
+            BigDecimal elevation = number(pass.path("maxEl"));
+            if (elevation.compareTo(BigDecimal.valueOf(90)) > 0) {
+                throw N2YOException.badResponse();
+            }
+            if (elevation.compareTo(PASSES_MIN_ELEVATION_DEGREES) < 0) {
+                continue;
+            }
+
+            OffsetDateTime startTime = toUtc(epochSecond(pass.path("startUTC")));
+            OffsetDateTime endTime = toUtc(epochSecond(pass.path("endUTC")));
+            if (!endTime.isAfter(startTime)) {
+                throw N2YOException.badResponse();
+            }
+
+            passesList.add(new Pass(startTime, endTime, elevation));
+        }
+
+        passesList.sort(Comparator.comparing(Pass::startTime));
+        return passesList;
+    }
+
     private JsonNode getJson(String operationPath) {
         String key = apiKey.filter(val -> !val.isEmpty())
                 .orElseThrow(N2YOException::unavailable);
 
         String body;
         try {
-            Connection.Response response = Jsoup.connect(baseUrl + operationPath + "&apiKey=" + key)
+            Connection.Response response = Jsoup.connect(baseUrl + operationPath + "/&apiKey=" + key)
                     .header("Accept", "application/json")
                     .timeout(REQUEST_TIMEOUT_MILLISECONDS)
                     .ignoreContentType(true)
@@ -128,8 +207,7 @@ public class N2YOClient {
         }
     }
 
-    private static long epochSecond(JsonNode sample) {
-        JsonNode timestamp = sample.path("timestamp");
+    private static long epochSecond(JsonNode timestamp) {
         if (!timestamp.isIntegralNumber() || !timestamp.canConvertToLong()) {
             throw N2YOException.badResponse();
         }
