@@ -15,7 +15,11 @@ lets users search the active satellite catalog, view a satellite's current posit
 track, and find upcoming visible passes. The service imports the catalog from CelesTrak and
 retrieves positions and predictions from N2YO.
 
-**Notification Service** (planned)
+**Notification Service** (API contract and project skeleton)
+
+The [reminder API contract](services/notification-service/notification-api/src/main/openapi/openapi.yaml)
+defines four operations. The endpoints currently require authentication and return HTTP 501
+when a request reaches the resource. Reminder scheduling and delivery are planned.
 
 Users will sign in through Keycloak and choose how many minutes before a pass they want to
 receive a one-time email reminder. The pass must start within the next 10 days. Each user can
@@ -47,9 +51,16 @@ In development the daily import is disabled. On a fresh database, open the sched
 The [satellite catalog](http://localhost:8080/v1/satellites) returns HTTP 503 until the first
 import succeeds.
 
+### Running the notification service locally
+
+Follow the [notification service setup instructions](services/notification-service/README.md#running-the-application-in-dev-mode)
+to install its Maven modules and start Quarkus on port 8081.
+
 ### Tests
 
-From `services/satellite-tracking-and-prediction-service`, run
+Run the following command separately in `services/satellite-tracking-and-prediction-service`
+and `services/notification-service`. The notification service currently has no automated
+tests, so this check verifies that the project builds.
 
 ```sh
 ./mvnw clean verify -DskipITs=false

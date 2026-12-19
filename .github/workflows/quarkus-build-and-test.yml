@@ -19,6 +19,7 @@ jobs:
       matrix:
         service:
           - satellite-tracking-and-prediction-service
+          - notification-service
 
     defaults:
       run:

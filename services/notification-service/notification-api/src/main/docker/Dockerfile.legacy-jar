@@ -1,13 +1,14 @@
 ####
 # This Dockerfile is used in order to build a container that runs the Quarkus application in JVM mode
 #
+# Run all commands from services/notification-service, where the Maven wrapper lives.
 # Before building the container image run:
 #
 # ./mvnw package -Dquarkus.package.jar.type=legacy-jar
 #
-# Then, build the image with:
+# Use notification-api as the build context so COPY can read target/:
 #
-# docker build -f src/main/docker/Dockerfile.legacy-jar -t quarkus/notification-service-legacy-jar .
+# docker build -f notification-api/src/main/docker/Dockerfile.legacy-jar -t quarkus/notification-service-legacy-jar notification-api
 #
 # Then run the container using:
 #

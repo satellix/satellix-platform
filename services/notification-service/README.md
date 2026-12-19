@@ -1,18 +1,32 @@
 # notification-service
 
-This project uses Quarkus, the Supersonic Subatomic Java Framework.
+This Quarkus service defines the [reminder API](notification-api/src/main/openapi/openapi.yaml).
+The endpoints require authentication. The resource methods currently return HTTP 501
+until reminder management is implemented.
 
-If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
+Run all commands from `services/notification-service` with JDK 25. For development,
+start Docker so Quarkus Dev Services can provide local dependencies.
 
 ## Running the application in dev mode
 
-You can run your application in dev mode that enables live coding using:
+On a fresh checkout or after changing the services or persistence modules, install
+them in the local Maven repository. Then start the API in dev mode.
 
-```shell script
+```sh
+./mvnw -pl notification-services -am install -DskipTests
 ./mvnw -pl notification-api quarkus:dev
 ```
 
-> **_NOTE:_** Quarkus now ships with a Dev UI, which is available in dev mode only at <http://localhost:8081/q/dev/>.
+For subsequent starts, run just the second command. Open the
+[Dev UI](http://localhost:8081/q/dev-ui/) or [Swagger UI](http://localhost:8081/q/swagger-ui/).
+
+## Verifying the build
+
+Run the same build checks as CI. This service currently has no automated tests.
+
+```sh
+./mvnw clean verify -DskipITs=false
+```
 
 ## Packaging and running the application
 
@@ -33,7 +47,16 @@ If you want to build an _über-jar_, execute the following command:
 ./mvnw package -Dquarkus.package.jar.type=uber-jar
 ```
 
-The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
+Run the _über-jar_ with `java -jar notification-api/target/*-runner.jar`.
+
+## Building the JVM container image
+
+Run `./mvnw package` with the default packaging first. Use `notification-api` as the
+Docker build context because it contains both `target/quarkus-app/` and `.dockerignore`.
+
+```sh
+docker build -f notification-api/src/main/docker/Dockerfile.jvm -t quarkus/notification-service-jvm notification-api
+```
 
 ## Creating a native executable
 
