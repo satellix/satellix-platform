@@ -1,0 +1,521 @@
+openapi: 3.1.0
+info:
+    title: Satellix - Notification API
+    version: 0.1.0
+    summary: One-time email reminders for visible satellite passes.
+    description: |
+        Users can create, view and cancel their own reminders.
+        The service identifies the user by the issuer and subject of the Keycloak
+        access token and uses its verified email address when creating a reminder.
+        Times use RFC 3339 UTC.
+    contact:
+        name: Satellix platform
+servers:
+    - url: http://localhost:8081/v1
+      description: Local Quarkus development
+security:
+    - BearerAuth: []
+tags:
+    - name: Reminders
+      description: Email reminders for individual satellite passes.
+paths:
+    /reminders:
+        post:
+            tags:
+                - Reminders
+            operationId: createReminder
+            summary: Create a reminder for a visible pass
+            description: |
+                Validate the selected pass locally without fetching a new forecast.
+                The pass must start within the next 10 days, inclusive, and end after
+                it starts. Subtracting minutesBefore from passStartTime must give
+                a scheduledAt strictly in the future.
+
+                Each user may have up to five active reminders and only one per
+                NORAD ID, exact observer coordinates including altitude and exact
+                start time, regardless of minutesBefore.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateReminderRequest"
+                        examples:
+                            iss:
+                                summary: Illustrative pass over Ljubljana
+                                value:
+                                    noradId: 25544
+                                    satelliteName: ISS (ZARYA)
+                                    latitude: 46.0569
+                                    longitude: 14.5058
+                                    altitudeMeters: 295
+                                    passStartTime: "2026-12-22T17:30:00Z"
+                                    passEndTime: "2026-12-22T17:36:00Z"
+                                    maxElevationDegrees: 58.4
+                                    minutesBefore: 15
+            responses:
+                "201":
+                    description: Reminder scheduled.
+                    headers:
+                        Location:
+                            description: URI of the created reminder.
+                            required: true
+                            schema:
+                                type: string
+                                format: uri-reference
+                            example: /v1/reminders/38a0e306-6fe3-44ca-a69f-aeb9489c31de
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Reminder"
+                            examples:
+                                scheduled:
+                                    value:
+                                        id: 38a0e306-6fe3-44ca-a69f-aeb9489c31de
+                                        noradId: 25544
+                                        satelliteName: ISS (ZARYA)
+                                        latitude: 46.0569
+                                        longitude: 14.5058
+                                        altitudeMeters: 295
+                                        passStartTime: "2026-12-22T17:30:00Z"
+                                        passEndTime: "2026-12-22T17:36:00Z"
+                                        maxElevationDegrees: 58.4
+                                        minutesBefore: 15
+                                        scheduledAt: "2026-12-22T17:15:00Z"
+                                        status: SCHEDULED
+                                        createdAt: "2026-12-19T14:00:00Z"
+                                        completedAt: null
+                                        cancellationReason: null
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    $ref: "#/components/responses/Forbidden"
+                "409":
+                    $ref: "#/components/responses/Conflict"
+                "422":
+                    $ref: "#/components/responses/UnprocessableContent"
+                "500":
+                    $ref: "#/components/responses/InternalError"
+                "503":
+                    $ref: "#/components/responses/ServiceUnavailable"
+        get:
+            tags:
+                - Reminders
+            operationId: listReminders
+            summary: List my active reminders or history
+            description: |
+                Active reminders (SCHEDULED and PROCESSING) are ordered by scheduledAt
+                ascending. History contains all other reminders ordered by completedAt
+                descending. Both use id ascending to break ties.
+            parameters:
+                - $ref: "#/components/parameters/Scope"
+                - $ref: "#/components/parameters/Offset"
+                - $ref: "#/components/parameters/Limit"
+            responses:
+                "200":
+                    description: Matching reminders, possibly empty.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/RemindersPage"
+                            examples:
+                                emptyPage:
+                                    value:
+                                        items: []
+                                        offset: 0
+                                        limit: 20
+                                        totalItems: 0
+                                        hasNext: false
+                                        nextOffset: null
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "500":
+                    $ref: "#/components/responses/InternalError"
+                "503":
+                    $ref: "#/components/responses/ServiceUnavailable"
+    /reminders/{reminderId}:
+        parameters:
+            - $ref: "#/components/parameters/ReminderIdPath"
+        get:
+            tags:
+                - Reminders
+            operationId: getReminder
+            summary: Get one of my reminders
+            description: Return an active or completed reminder owned by the current user.
+            responses:
+                "200":
+                    description: Reminder details.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Reminder"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    $ref: "#/components/responses/ReminderNotFound"
+                "500":
+                    $ref: "#/components/responses/InternalError"
+                "503":
+                    $ref: "#/components/responses/ServiceUnavailable"
+        delete:
+            tags:
+                - Reminders
+            operationId: cancelReminder
+            summary: Cancel a scheduled reminder
+            description: |
+                Only SCHEDULED reminders can be cancelled. The reminder stays in
+                history with status CANCELLED and reason USER_REQUESTED.
+            responses:
+                "204":
+                    description: Reminder cancelled.
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    $ref: "#/components/responses/ReminderNotFound"
+                "409":
+                    $ref: "#/components/responses/Conflict"
+                "500":
+                    $ref: "#/components/responses/InternalError"
+                "503":
+                    $ref: "#/components/responses/ServiceUnavailable"
+# #DISCLOSURE:AI
+# uporabljen predvsem za BearerAuth/format, Unauthorized, Forbidden, WWW-Authenticate
+components:
+    securitySchemes:
+        BearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+            description: Keycloak access token.
+    parameters:
+        ReminderIdPath:
+            name: reminderId
+            in: path
+            description: Unique identifier of the reminder.
+            required: true
+            schema:
+                type: string
+                format: uuid
+        Scope:
+            name: scope
+            in: query
+            description: Select active reminders or completed reminders.
+            schema:
+                type: string
+                enum:
+                    - active
+                    - history
+                default: active
+        Offset:
+            name: offset
+            in: query
+            description: Zero based starting index of the requested page.
+            schema:
+                type: integer
+                minimum: 0
+                default: 0
+            example: 0
+        Limit:
+            name: limit
+            in: query
+            description: Maximum number of results per page.
+            schema:
+                type: integer
+                minimum: 1
+                maximum: 100
+                default: 20
+            example: 20
+    responses:
+        BadRequest:
+            description: Malformed JSON or invalid path or query parameter.
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/Problem"
+        Unauthorized:
+            description: Missing, expired or invalid access token.
+            headers:
+                WWW-Authenticate:
+                    description: Bearer authentication challenge.
+                    schema:
+                        type: string
+                    example: Bearer
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/Problem"
+        Forbidden:
+            description: Creating a reminder requires a verified email address.
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/Problem"
+        ReminderNotFound:
+            description: No reminder with this ID was found for the current user.
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/Problem"
+        Conflict:
+            description: Duplicate reminder, active reminder limit reached or reminder no longer scheduled.
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/Problem"
+        UnprocessableContent:
+            description: Invalid reminder fields or times.
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/Problem"
+                    examples:
+                        tooLate:
+                            value:
+                                type: about:blank
+                                title: Unprocessable Content
+                                status: 422
+                                detail: The scheduled time must be in the future.
+                                errors:
+                                    - pointer: "#/minutesBefore"
+                                      detail: Choose a shorter lead time.
+        InternalError:
+            description: An unexpected server error occurred.
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/Problem"
+        ServiceUnavailable:
+            description: The notification service or its database is temporarily unavailable.
+            content:
+                application/problem+json:
+                    schema:
+                        $ref: "#/components/schemas/Problem"
+    schemas:
+        NoradId:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 2147483647
+        CreateReminderRequest:
+            type: object
+            description: Selected pass, observer location (WGS84) and reminder lead time.
+            additionalProperties: false
+            required:
+                - noradId
+                - satelliteName
+                - latitude
+                - longitude
+                - passStartTime
+                - passEndTime
+                - maxElevationDegrees
+                - minutesBefore
+            properties:
+                noradId:
+                    $ref: "#/components/schemas/NoradId"
+                satelliteName:
+                    type: string
+                    minLength: 1
+                    maxLength: 100
+                    pattern: '.*\S.*'
+                latitude:
+                    type: number
+                    format: double
+                    minimum: -90
+                    maximum: 90
+                longitude:
+                    type: number
+                    format: double
+                    minimum: -180
+                    maximum: 180
+                altitudeMeters:
+                    type: number
+                    minimum: -500
+                    maximum: 10000
+                    default: 0
+                passStartTime:
+                    type: string
+                    format: date-time
+                passEndTime:
+                    type: string
+                    format: date-time
+                maxElevationDegrees:
+                    type: number
+                    minimum: 0
+                    maximum: 90
+                minutesBefore:
+                    type: integer
+                    minimum: 1
+        Reminder:
+            type: object
+            additionalProperties: false
+            required:
+                - id
+                - noradId
+                - satelliteName
+                - latitude
+                - longitude
+                - altitudeMeters
+                - passStartTime
+                - passEndTime
+                - maxElevationDegrees
+                - minutesBefore
+                - scheduledAt
+                - status
+                - createdAt
+                - completedAt
+                - cancellationReason
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                noradId:
+                    $ref: "#/components/schemas/NoradId"
+                satelliteName:
+                    type: string
+                    minLength: 1
+                    maxLength: 100
+                    pattern: '.*\S.*'
+                latitude:
+                    type: number
+                    format: double
+                    minimum: -90
+                    maximum: 90
+                longitude:
+                    type: number
+                    format: double
+                    minimum: -180
+                    maximum: 180
+                altitudeMeters:
+                    type: number
+                    minimum: -500
+                    maximum: 10000
+                passStartTime:
+                    type: string
+                    format: date-time
+                passEndTime:
+                    type: string
+                    format: date-time
+                maxElevationDegrees:
+                    type: number
+                    minimum: 0
+                    maximum: 90
+                minutesBefore:
+                    type: integer
+                    minimum: 1
+                scheduledAt:
+                    type: string
+                    format: date-time
+                    description: Original scheduled sending time in UTC.
+                status:
+                    type: string
+                    enum:
+                        - SCHEDULED
+                        - PROCESSING
+                        - SENT
+                        - CANCELLED
+                        - EXPIRED
+                        - FAILED
+                createdAt:
+                    type: string
+                    format: date-time
+                completedAt:
+                    type:
+                        - string
+                        - "null"
+                    format: date-time
+                    description: Time the reminder reached a final state, or null while active.
+                cancellationReason:
+                    type:
+                        - string
+                        - "null"
+                    enum:
+                        - USER_REQUESTED
+                        - SATELLITE_REMOVED
+                        - null
+                    description: Reason for cancellation, or null unless CANCELLED.
+        RemindersPage:
+            type: object
+            additionalProperties: false
+            required:
+                - items
+                - offset
+                - limit
+                - totalItems
+                - hasNext
+                - nextOffset
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Reminder"
+                offset:
+                    type: integer
+                    minimum: 0
+                limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                totalItems:
+                    type: integer
+                    minimum: 0
+                    description: Total number of reminders in the selected scope.
+                hasNext:
+                    type: boolean
+                    description: True if another page exists.
+                nextOffset:
+                    type:
+                        - integer
+                        - "null"
+                    minimum: 0
+                    description: Offset for the next page, or null when hasNext is false.
+        FieldError:
+            type: object
+            additionalProperties: false
+            required:
+                - pointer
+                - detail
+            properties:
+                pointer:
+                    type: string
+                    description: JSON Pointer to the invalid field.
+                    examples:
+                        - "#/latitude"
+                detail:
+                    type: string
+                    examples:
+                        - Must be between -90 and 90.
+        Problem:
+            type: object
+            description: RFC 9457 Problem Details, with optional field error details.
+            required:
+                - type
+                - title
+                - status
+            properties:
+                type:
+                    type: string
+                    format: uri-reference
+                    default: about:blank
+                title:
+                    type: string
+                status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                detail:
+                    type: string
+                instance:
+                    type: string
+                    format: uri-reference
+                errors:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/FieldError"
