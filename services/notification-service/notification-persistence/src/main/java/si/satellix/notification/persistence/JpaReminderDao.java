@@ -3,6 +3,8 @@ package si.satellix.notification.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
+import org.postgresql.util.PSQLException;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,8 +21,38 @@ public class JpaReminderDao implements ReminderDao {
     }
 
     @Override
+    public void lockOwner(String issuer, String userId) {
+        // #DISCLOSURE:AI
+        // tezava bi lahko bila ko user se nima nobenega reminderja in ne mores samo uporabit PESSIMISTIC_WRITE ker ne
+        // mores zagotovo zaklenit necesa kar se ne obstaja
+        // https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS
+        em.createNativeQuery("""
+                        SELECT 1
+                        FROM pg_advisory_xact_lock(
+                            hashtext(:issuer),
+                            hashtext(:userId)
+                        )
+                        """)
+                .setParameter("issuer", issuer)
+                .setParameter("userId", userId)
+                .getSingleResult();
+    }
+
+    @Override
     public void persist(ReminderEntity reminder) {
-        em.persist(reminder);
+        try {
+            em.persist(reminder);
+
+            em.flush();
+        } catch (PersistenceException e) {
+            // basically: ali krsimo pravilo na indeksu ki doloca unikatnost reminderjev za enega uporabnika
+            if (isDuplicateActivePass(e)) {
+                throw new ReminderDao.DuplicateActivePassException(e);
+            }
+
+            throw e;
+        }
+
     }
 
     @Override
@@ -60,6 +92,7 @@ public class JpaReminderDao implements ReminderDao {
 
     @Override
     public Page findPage(String issuer, String userId, Scope scope, int offset, int limit) {
+        // TODO daj new String("") če se bo IDE še vedno pritozeval da ne ve kaj
         String orderBy = switch (scope) {
             case ACTIVE -> "ORDER BY r.scheduledAt ASC, r.id ASC";
             case HISTORY -> "ORDER BY r.completedAt DESC, r.id ASC";
@@ -108,5 +141,26 @@ public class JpaReminderDao implements ReminderDao {
                 .executeUpdate();
 
         return updated == 1;
+    }
+
+    // #DISCLOSURE:AI
+    // nadaljevanje zgornjega -> postgres specific exceptioni...
+    private static boolean isDuplicateActivePass(Throwable exception) {
+        Throwable cause = exception;
+
+        while (cause != null) {
+            if (cause instanceof PSQLException sqlException
+                    && "23505".equals(sqlException.getSQLState()) // 23505 = unique_violation
+                    && sqlException.getServerErrorMessage() != null
+                    && "uq_reminder_active_pass".equals(
+                    sqlException.getServerErrorMessage().getConstraint()
+            )) {
+                return true;
+            }
+
+            cause = cause.getCause();
+        }
+
+        return false;
     }
 }

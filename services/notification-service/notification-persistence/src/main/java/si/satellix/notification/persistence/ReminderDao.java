@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ReminderDao {
+    void lockOwner(String issuer, String userId);
+
     // shrani opomnik
     void persist(ReminderEntity reminder);
 
@@ -22,4 +24,10 @@ public interface ReminderDao {
     Page findPage(String issuer, String userId, Scope scope, int offset, int limit);
 
     boolean cancelScheduled(UUID reminderId, String issuer, String userId, Instant canceledAt);
+
+    class DuplicateActivePassException extends RuntimeException {
+        public DuplicateActivePassException(Throwable cause) {
+            super(cause);
+        }
+    }
 }
