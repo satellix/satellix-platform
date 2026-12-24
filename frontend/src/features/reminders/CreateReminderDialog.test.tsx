@@ -1,12 +1,26 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { signIn } from "@/auth/session";
+import { useAuth } from "@/state/auth";
+import { useRequestLog } from "@/state/requestLog";
 import { useSettings } from "@/state/settings";
+import { useUi } from "@/state/ui";
 import { useToasts } from "@/features/status/toasts";
 import { PassesSection } from "@/features/passes/PassesSection";
 import { renderWithQuery, resetUi } from "@/features/satellite/testUtils";
 
+// Prijava bi brskalnik preusmerila na Keycloak; v testih preverimo samo, da je bila zahtevana.
+vi.mock("@/auth/session", async (original) => ({
+  ...(await original<typeof import("@/auth/session")>()),
+  signIn: vi.fn(() => Promise.resolve()),
+}));
+
 type User = ReturnType<typeof userEvent.setup>;
+
+function reminderPosts(): number {
+  return useRequestLog.getState().entries.filter((entry) => entry.api === "notification" && entry.method === "POST").length;
+}
 
 /** Poisce prelete za ISS in odpre dialog za ZADNJI prelet (prvi se lahko zacne ze cez 12 minut). */
 async function openDialogForLastPass(user: User) {
@@ -94,25 +108,86 @@ describe("CreateReminderDialog", () => {
     expect(within(dialog).getByRole("button", { name: "Create reminder" })).toBeDisabled();
   });
 
-  it("shows 401 when signed out", async () => {
+  it("with client checks on, asks a signed-out user to sign in and sends nothing", async () => {
     useSettings.setState({ demoIdentity: "signed-out" });
     const user = await setup();
     const dialog = await openDialogForLastPass(user);
+
+    expect(within(dialog).getByText("Sign in to create this reminder")).toBeInTheDocument();
+    // Izbrani prelet ostane viden, obrazca in gumba za oddajo pa ni.
+    expect(within(dialog).getByText("ISS (ZARYA)")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Create reminder" })).not.toBeInTheDocument();
+    expect(reminderPosts()).toBe(0);
+
+    // V demo nacinu je "prijava" preklop demo identitete; obrazec se nato pokaze.
+    await user.click(within(dialog).getByRole("button", { name: "Use the verified demo identity" }));
+    expect(within(dialog).getByRole("button", { name: "Create reminder" })).toBeEnabled();
+  });
+
+  it("with client checks off, sends the request without a token and shows 401", async () => {
+    useSettings.setState({ demoIdentity: "signed-out", clientChecks: false });
+    const user = await setup();
+    const dialog = await openDialogForLastPass(user);
+    expect(within(dialog).getByText(/you are signed out, so the service will answer 401/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Create reminder" }));
 
     const alert = await within(dialog).findByRole("alert");
     expect(within(alert).getByTitle("HTTP 401 Unauthorized")).toBeInTheDocument();
     expect(within(alert).getByText("Sign in to create reminders")).toBeInTheDocument();
+    expect(within(alert).getByText("You are not signed in.")).toBeInTheDocument();
+    expect(reminderPosts()).toBe(1);
   });
 
-  it("shows 403 when the email address is not verified", async () => {
+  it("with client checks on, blocks an unverified email and sends nothing", async () => {
     useSettings.setState({ demoIdentity: "unverified" });
+    const user = await setup();
+    const dialog = await openDialogForLastPass(user);
+
+    expect(within(dialog).getByText("Verify your email address first")).toBeInTheDocument();
+    expect(within(dialog).getByText("(not verified)")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Create reminder" })).toBeDisabled();
+    expect(reminderPosts()).toBe(0);
+  });
+
+  it("with client checks off, shows 403 when the email address is not verified", async () => {
+    useSettings.setState({ demoIdentity: "unverified", clientChecks: false });
     const user = await setup();
     const dialog = await openDialogForLastPass(user);
     await user.click(within(dialog).getByRole("button", { name: "Create reminder" }));
 
     const alert = await within(dialog).findByRole("alert");
     expect(within(alert).getByTitle("HTTP 403 Forbidden")).toBeInTheDocument();
+    expect(within(alert).getByText("Your email address is not verified.")).toBeInTheDocument();
+  });
+
+  it("in live mode, Sign in leaves for Keycloak with the chosen pass saved for the return", async () => {
+    useSettings.setState({ notificationSource: "live" });
+    const user = await setup();
+    const dialog = await openDialogForLastPass(user);
+
+    await user.click(within(dialog).getByRole("button", { name: "Sign in" }));
+
+    const draft = useUi.getState().reminderDraft;
+    expect(draft?.noradId).toBe(25544);
+    expect(signIn).toHaveBeenCalledWith("login", expect.objectContaining({ reminderDraft: draft }));
+
+    await user.click(within(dialog).getByRole("button", { name: "Create account" }));
+    expect(signIn).toHaveBeenLastCalledWith("register", expect.anything());
+  });
+
+  it("in live mode, shows the signed-in account's email and offers to verify it", async () => {
+    useSettings.setState({ notificationSource: "live" });
+    useAuth.setState({
+      user: { subject: "user-1", email: "ana@example.org", emailVerified: false, displayName: "Ana Novak" },
+    });
+    const user = await setup();
+    const dialog = await openDialogForLastPass(user);
+
+    expect(within(dialog).getByText("ana@example.org")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Create reminder" })).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Verify email" }));
+    expect(signIn).toHaveBeenLastCalledWith("verify-email", expect.anything());
   });
 
   it("closes with Escape and returns focus to the Remind me button", async () => {

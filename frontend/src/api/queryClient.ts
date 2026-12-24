@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/state/auth";
 
 /*
  * Skupne nastavitve React Query.
@@ -19,4 +20,12 @@ export const queryClient = new QueryClient({
     },
     mutations: { retry: false },
   },
+});
+
+// Ob odjavi (ali poteku seje) iz pomnilnika odstranimo opomnike prejsnjega uporabnika. Kljuc
+// poizvedbe sicer ze vsebuje uporabnika, a zasebni podatki po odjavi nimajo kaj ostajati.
+useAuth.subscribe((state, previous) => {
+  if (previous.user !== null && state.user?.subject !== previous.user.subject) {
+    queryClient.removeQueries({ queryKey: ["notification", "live"] });
+  }
 });

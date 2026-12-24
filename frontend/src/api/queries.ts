@@ -20,6 +20,7 @@ import { notificationApi, rawNumber, satelliteApi, unwrap } from "./client";
 import type { ApiError, ApiResult } from "./problem";
 import type { components as SatelliteComponents } from "./generated/satellite";
 import type { components as NotificationComponents } from "./generated/notification";
+import { useIdentityKey } from "@/auth/identity";
 import { useSettings } from "@/state/settings";
 
 export type SatelliteSummary = SatelliteComponents["schemas"]["SatelliteSummary"];
@@ -222,7 +223,8 @@ export function useReminders(
   enabled: boolean,
 ): UseQueryResult<ApiResult<RemindersPage>, ApiError> {
   const source = useSettings((state) => state.notificationSource);
-  const identity = useSettings((state) => state.demoIdentity);
+  // Identiteta je del kljuca: po prijavi, odjavi ali menjavi uporabnika se seznam nalozi na novo.
+  const identity = useIdentityKey();
   return useQuery({
     queryKey: queryKeys.reminderPage(source, identity, scope, offset, limit),
     queryFn: () =>

@@ -42,10 +42,15 @@ export function PassesSection({ satellite }: PassesSectionProps) {
   const selectedNoradId = useUi((state) => state.selectedNoradId);
   const observer = useUi((state) => state.observer);
   const clientChecks = useSettings((state) => state.clientChecks);
-  const [days, setDays] = useState(DEFAULT_DAYS);
+  // Odprt dialog "Create reminder" je v skupni shrambi, da prezivi preusmeritev na prijavo.
+  const reminderDraft = useUi((state) => state.reminderDraft);
+  const setReminderDraft = useUi((state) => state.setReminderDraft);
+  const draft = reminderDraft !== null && reminderDraft.noradId === satellite.noradId ? reminderDraft : null;
+  // Po vrnitvi s prijave osnutek ze obstaja: z njegovo zahtevo znova nalozimo isti seznam
+  // preletov, da je za dialogom to, kar je uporabnik gledal pred odhodom.
+  const [days, setDays] = useState(() => draft?.request.days ?? DEFAULT_DAYS);
   // Zahteva, ki je bila nazadnje poslana. Seznam in opomniki vedno uporabljajo njo, ne trenutnih polj.
-  const [request, setRequest] = useState<PassesRequest | null>(null);
-  const [reminderPass, setReminderPass] = useState<VisualPass | null>(null);
+  const [request, setRequest] = useState<PassesRequest | null>(() => draft?.request ?? null);
 
   const query = useVisualPasses(selectedNoradId, request);
 
@@ -79,6 +84,12 @@ export function PassesSection({ satellite }: PassesSectionProps) {
     altitudeMeters: feedback.altitudeMeters,
   };
   const outdated = request !== null && !sameRequest(request, values);
+
+  const openReminder = (pass: VisualPass) => {
+    if (request !== null && satellite.noradId !== null) {
+      setReminderDraft({ noradId: satellite.noradId, satelliteName: satellite.name, request, pass });
+    }
+  };
 
   return (
     <PanelSection
@@ -141,17 +152,17 @@ export function PassesSection({ satellite }: PassesSectionProps) {
           request={request}
           query={query}
           satellite={satellite}
-          onRemind={satellite.noradId === null || !satellite.nameKnown ? null : setReminderPass}
+          onRemind={satellite.noradId === null || !satellite.nameKnown ? null : openReminder}
         />
       </div>
 
-      {reminderPass !== null && request !== null && satellite.noradId !== null && (
+      {draft !== null && (
         <CreateReminderDialog
-          pass={reminderPass}
-          request={request}
-          noradId={satellite.noradId}
-          satelliteName={satellite.name}
-          onClose={() => setReminderPass(null)}
+          pass={draft.pass}
+          request={draft.request}
+          noradId={draft.noradId}
+          satelliteName={draft.satelliteName}
+          onClose={() => setReminderDraft(null)}
         />
       )}
     </PanelSection>

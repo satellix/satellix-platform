@@ -36,8 +36,8 @@ const IDENTITY_OPTIONS = [
 ] as const satisfies readonly { value: DemoIdentity; label: string }[];
 
 const IDENTITY_HINT: Record<DemoIdentity, string> = {
-  "signed-out": "Every reminder call answers 401 Unauthorized.",
-  unverified: "Creating a reminder answers 403 Forbidden. Listing still works.",
+  "signed-out": "Reminder calls answer 401 Unauthorized. With client-side checks on, the app asks you to sign in instead of sending them.",
+  unverified: "Creating a reminder answers 403 Forbidden (blocked while client-side checks are on). Listing still works.",
   verified: "Reminder calls succeed.",
 };
 
@@ -329,7 +329,7 @@ function IdentitySection() {
       <p className="mt-1.5 text-[11px] text-ink-faint">
         {enabled
           ? IDENTITY_HINT[demoIdentity]
-          : "Applies only when the Reminder API is in Demo. Live calls have no sign-in yet, so they answer 401."}
+          : "Applies only when the Reminder API is in Demo. In Live, your Keycloak account is used (Sign in, top right)."}
       </p>
     </section>
   );

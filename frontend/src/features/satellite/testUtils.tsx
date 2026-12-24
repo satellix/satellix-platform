@@ -15,6 +15,7 @@ export function resetUi(selectedNoradId: string | null = null): void {
     observer: DEFAULT_OBSERVER,
     pickMode: false,
     remindersOpen: false,
+    reminderDraft: null,
     flyRequest: null,
   });
 }

@@ -10,8 +10,9 @@ import { useRef, useState, type ReactNode } from "react";
 import { BellRing, Mail, ShieldAlert } from "lucide-react";
 import { useCreateReminder, type CreateReminderInput, type PassesRequest, type VisualPass } from "@/api/queries";
 import { fieldErrorFor, type ApiError } from "@/api/problem";
-import { DEMO_EMAIL } from "@/auth/auth";
+import { missingForCreating, useIdentity } from "@/auth/identity";
 import { Field, fieldFeedback } from "@/components/Field";
+import { AuthErrorActions, SignInPrompt, VerifyEmailNotice } from "@/features/account/AuthPrompts";
 import { formatCoordinate, formatDate, formatDateTime, formatDuration, formatTime } from "@/lib/format";
 import { scheduledTime, validateMinutesBefore } from "@/lib/validation";
 import { useSettings } from "@/state/settings";
@@ -33,6 +34,11 @@ interface CreateReminderDialogProps {
 
 export function CreateReminderDialog({ pass, request, noradId, satelliteName, onClose }: CreateReminderDialogProps) {
   const clientChecks = useSettings((state) => state.clientChecks);
+  const identity = useIdentity();
+  // Kaj uporabniku manjka (prijava ali potrjen e-naslov). Ob vklopljenem preverjanju zaradi tega
+  // zahtevka ne posljemo; ob izklopljenem odide nespremenjen in storitev vrne 401 oziroma 403.
+  const missing = missingForCreating(identity);
+  const blockedBy = clientChecks ? missing : null;
   const mutation = useCreateReminder();
   const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
   // Vrednost ob zadnji oddaji: napaka streznika za polje velja samo, dokler je vrednost ista.
@@ -77,7 +83,7 @@ export function CreateReminderDialog({ pass, request, noradId, satelliteName, on
         className="flex min-h-0 flex-col"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!feedback.blocks && !mutation.isPending) {
+          if (!feedback.blocks && blockedBy === null && !mutation.isPending) {
             submit();
           }
         }}
@@ -94,41 +100,54 @@ export function CreateReminderDialog({ pass, request, noradId, satelliteName, on
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           <PassSummary pass={pass} request={request} satelliteName={satelliteName} />
 
-          <Field label="Remind me" htmlFor="reminder-minutes" feedback={feedback}>
-            <div className="flex items-center gap-2">
-              <input
-                ref={minutesRef}
-                id="reminder-minutes"
-                className="input num w-20 text-center"
-                inputMode="numeric"
-                autoComplete="off"
-                value={minutes}
-                data-state={feedback.state}
-                aria-invalid={feedback.state === "error" ? true : undefined}
-                aria-describedby={feedback.message !== null ? "reminder-minutes-message" : "reminder-minutes-unit"}
-                onChange={(event) => setMinutes(event.target.value)}
-              />
-              <span id="reminder-minutes-unit" className="text-[13px] text-ink-dim">
-                minutes before the pass
-              </span>
-            </div>
-          </Field>
+          {blockedBy === "sign-in" ? (
+            // Brez prijave obrazca ne kazemo: izbrani prelet ostane viden in uporabnika pocaka.
+            <SignInPrompt purpose="create" />
+          ) : (
+            <>
+              <Field label="Remind me" htmlFor="reminder-minutes" feedback={feedback}>
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={minutesRef}
+                    id="reminder-minutes"
+                    className="input num w-20 text-center"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={minutes}
+                    data-state={feedback.state}
+                    aria-invalid={feedback.state === "error" ? true : undefined}
+                    aria-describedby={feedback.message !== null ? "reminder-minutes-message" : "reminder-minutes-unit"}
+                    onChange={(event) => setMinutes(event.target.value)}
+                  />
+                  <span id="reminder-minutes-unit" className="text-[13px] text-ink-dim">
+                    minutes before the pass
+                  </span>
+                </div>
+              </Field>
 
-          <p className="rounded-lg border border-accent/25 bg-accent/[0.06] px-3 py-2 text-[13px] text-ink" aria-live="polite">
-            {preview === null ? (
-              "Enter a number of minutes to see when you will be notified."
-            ) : (
-              <>
-                You will be notified at <span className="num font-semibold">{formatTime(preview)}</span>
-                {formatDate(preview) !== formatDate(pass.startTime) && <> on {formatDate(preview)}</>}.
-              </>
-            )}
-          </p>
+              <p className="rounded-lg border border-accent/25 bg-accent/[0.06] px-3 py-2 text-[13px] text-ink" aria-live="polite">
+                {preview === null ? (
+                  "Enter a number of minutes to see when you will be notified."
+                ) : (
+                  <>
+                    You will be notified at <span className="num font-semibold">{formatTime(preview)}</span>
+                    {formatDate(preview) !== formatDate(pass.startTime) && <> on {formatDate(preview)}</>}.
+                  </>
+                )}
+              </p>
 
-          <SendTo />
+              <SendTo />
 
-          {mutation.error !== null && (
-            <ProblemCard error={mutation.error} heading={headingFor(mutation.error)} />
+              {blockedBy === "verified-email" && <VerifyEmailNotice />}
+
+              {mutation.error !== null && (
+                <ProblemCard
+                  error={mutation.error}
+                  heading={headingFor(mutation.error)}
+                  actions={<AuthErrorActions error={mutation.error} />}
+                />
+              )}
+            </>
           )}
         </div>
 
@@ -142,9 +161,15 @@ export function CreateReminderDialog({ pass, request, noradId, satelliteName, on
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={feedback.blocks || mutation.isPending}>
-            {mutation.isPending ? "Creating…" : "Create reminder"}
-          </button>
+          {blockedBy !== "sign-in" && (
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={feedback.blocks || blockedBy !== null || mutation.isPending}
+            >
+              {mutation.isPending ? "Creating…" : "Create reminder"}
+            </button>
+          )}
         </div>
       </form>
     </Modal>
@@ -181,25 +206,20 @@ function PassSummary({ pass, request, satelliteName }: { pass: VisualPass; reque
 
 /** Komu bo opomnik poslan. Naslov pride iz prijavljenega racuna, zato ga ni mogoce urejati. */
 function SendTo() {
-  const source = useSettings((state) => state.notificationSource);
-  const identity = useSettings((state) => state.demoIdentity);
+  const identity = useIdentity();
 
   let content: ReactNode;
-  if (source === "demo" && identity !== "signed-out") {
-    content = (
-      <>
-        <span className="num text-ink">{DEMO_EMAIL}</span>
-        {identity === "unverified" && <span className="ml-1.5 text-warn">(not verified)</span>}
-      </>
-    );
-  } else if (source === "demo") {
-    content = <span className="text-ink-dim">You are signed out, so the service will reject this request.</span>;
+  if (!identity.signedIn) {
+    // Do sem pridemo samo ob izklopljenem preverjanju; zahtevek bo odsel brez zetona.
+    content = <span className="text-warn">nobody: you are signed out, so the service will answer 401.</span>;
+  } else if (identity.email === null) {
+    content = <span className="text-ink-dim">the email address of your account.</span>;
   } else {
     content = (
-      <span className="text-ink-dim">
-        The email of your signed-in account. Sign-in is not connected yet, so the live service will reject this
-        request.
-      </span>
+      <>
+        <span className="num text-ink">{identity.email}</span>
+        {!identity.emailVerified && <span className="ml-1.5 text-warn">(not verified)</span>}
+      </>
     );
   }
   return (

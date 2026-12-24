@@ -4,6 +4,7 @@
  */
 import { lazy, Suspense, useEffect } from "react";
 import { FlaskConical, MapPin, Orbit } from "lucide-react";
+import { AccountButton } from "@/features/account/AccountButton";
 import { SearchBar } from "@/features/search/SearchBar";
 import { SidePanel } from "@/features/satellite/SidePanel";
 import { MyReminders } from "@/features/reminders/MyReminders";
@@ -104,6 +105,7 @@ export function App() {
         <div className="pointer-events-auto flex h-11 shrink-0 items-center gap-2">
           <DemoControls />
           <RemindersButton />
+          <AccountButton />
         </div>
       </header>
 

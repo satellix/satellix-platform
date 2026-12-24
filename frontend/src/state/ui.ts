@@ -4,6 +4,7 @@
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { PassesRequest, VisualPass } from "@/api/queries";
 import { readUrlParam, writeUrlParams } from "@/lib/urlState";
 
 export type ObserverSource = "default" | "geolocation" | "globe" | "manual";
@@ -27,6 +28,21 @@ export const DEFAULT_OBSERVER: Observer = {
   source: "default",
 };
 
+/**
+ * Prelet, za katerega uporabnik pravkar ustvarja opomnik (odprt dialog "Create reminder").
+ *
+ * Je v skupni shrambi in ne v stanju komponente zato, ker mora preziveti preusmeritev na
+ * Keycloak: neprijavljen uporabnik izbere prelet, se prijavi in po vrnitvi ga mora izbrani
+ * prelet pricakati (docs/notification-service.md, poglavje 2.1).
+ */
+export interface ReminderDraft {
+  noradId: number;
+  satelliteName: string;
+  /** Zahteva, s katero je bil seznam preletov pridobljen; iste vrednosti gredo v POST /reminders. */
+  request: PassesRequest;
+  pass: VisualPass;
+}
+
 /** Zahteva kameri, naj se zapelje nad tocko. `nonce` se spremeni ob vsaki zahtevi. */
 export interface FlyRequest {
   latitude: number;
@@ -43,6 +59,8 @@ interface UiState {
   /** Ko je vklopljen, klik na Zemljo nastavi lokacijo opazovalca. */
   pickMode: boolean;
   remindersOpen: boolean;
+  /** null = dialog za nov opomnik je zaprt. */
+  reminderDraft: ReminderDraft | null;
   flyRequest: FlyRequest | null;
 
   select: (noradId: string, name?: string | null) => void;
@@ -50,6 +68,7 @@ interface UiState {
   setObserver: (observer: Partial<Observer>) => void;
   setPickMode: (enabled: boolean) => void;
   setRemindersOpen: (open: boolean) => void;
+  setReminderDraft: (draft: ReminderDraft | null) => void;
   flyTo: (latitude: number, longitude: number) => void;
 }
 
@@ -61,19 +80,26 @@ export const useUi = create<UiState>()(
       observer: DEFAULT_OBSERVER,
       pickMode: false,
       remindersOpen: false,
+      reminderDraft: null,
       flyRequest: null,
 
       select: (noradId, name = null) => {
         writeUrlParams({ sat: noradId });
-        set({ selectedNoradId: noradId, selectedName: name });
+        // Osnutek opomnika pripada enemu satelitu; ob izbiri drugega ga zavrzemo.
+        set((state) => ({
+          selectedNoradId: noradId,
+          selectedName: name,
+          reminderDraft: String(state.reminderDraft?.noradId) === noradId ? state.reminderDraft : null,
+        }));
       },
       clearSelection: () => {
         writeUrlParams({ sat: null });
-        set({ selectedNoradId: null, selectedName: null, pickMode: false });
+        set({ selectedNoradId: null, selectedName: null, pickMode: false, reminderDraft: null });
       },
       setObserver: (observer) => set((state) => ({ observer: { ...state.observer, ...observer } })),
       setPickMode: (pickMode) => set({ pickMode }),
       setRemindersOpen: (remindersOpen) => set({ remindersOpen }),
+      setReminderDraft: (reminderDraft) => set({ reminderDraft }),
       flyTo: (latitude, longitude) =>
         set((state) => ({
           flyRequest: { latitude, longitude, nonce: (state.flyRequest?.nonce ?? 0) + 1 },

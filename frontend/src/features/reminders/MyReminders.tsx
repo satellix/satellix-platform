@@ -2,12 +2,15 @@
  * Predal "My reminders" (docs/notification-service.md, poglavje 2.2): Upcoming (scope=active)
  * in History (scope=history), stevec "n / 5 active" in preklic opomnika v stanju SCHEDULED.
  *
- * Seznam se nalozi samo, ko je predal odprt. V nacinu "live" storitev zaradi manjkajoce prijave
- * (Keycloak) vrne 401 ali 501; to pokazemo kot napako s kodo, ne skrijemo je.
+ * Seznam se nalozi samo, ko je predal odprt. Opomniki pripadajo prijavljenemu uporabniku:
+ * brez prijave ob vklopljenem preverjanju pokazemo poziv k prijavi in zahtevka ne posljemo,
+ * ob izklopljenem pa zahtevek odide in storitev vrne 401, ki ga pokazemo s kodo.
  */
 import { useId, useState } from "react";
-import { BellOff, History, Info, X } from "lucide-react";
+import { BellOff, History, X } from "lucide-react";
 import { useCancelReminder, useReminders, type Reminder, type ReminderScope } from "@/api/queries";
+import { missingForReading, useIdentity } from "@/auth/identity";
+import { AuthErrorActions, SignInPrompt } from "@/features/account/AuthPrompts";
 import { Segmented } from "@/components/controls";
 import { Pagination } from "@/components/Pagination";
 import { formatShortDate } from "@/lib/format";
@@ -47,6 +50,9 @@ function RemindersDrawer({ onClose }: { onClose: () => void }) {
   const [pageSize, setPageSize] = useState<PageSize>("5");
   const limit = Number(pageSize);
   const tabsId = useId();
+  const clientChecks = useSettings((state) => state.clientChecks);
+  const identity = useIdentity();
+  const signInFirst = clientChecks && missingForReading(identity) !== null;
 
   return (
     <Modal variant="drawer" labelledBy={TITLE_ID} onClose={onClose}>
@@ -56,7 +62,7 @@ function RemindersDrawer({ onClose }: { onClose: () => void }) {
             <h2 id={TITLE_ID} className="font-display text-[18px] font-semibold tracking-tight">
               My reminders
             </h2>
-            <ActiveCount limit={limit} />
+            {!signInFirst && <ActiveCount limit={limit} />}
           </div>
           <p className="mt-0.5 text-[12px] text-ink-dim">Email reminders before visible passes.</p>
         </div>
@@ -65,50 +71,56 @@ function RemindersDrawer({ onClose }: { onClose: () => void }) {
         </button>
       </header>
 
-      <LiveModeNotice />
-
-      <div className="flex items-center justify-between gap-2 px-5 pt-3">
-        <div role="tablist" aria-label="Reminder lists" className="inline-flex rounded-[10px] border border-line bg-space-950/60 p-[3px]">
-          {TABS.map((tab) => {
-            const selected = tab.scope === scope;
-            return (
-              <button
-                key={tab.scope}
-                type="button"
-                role="tab"
-                id={`${tabsId}-${tab.scope}`}
-                aria-selected={selected}
-                aria-controls={`${tabsId}-panel`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setScope(tab.scope)}
-                onKeyDown={(event) => {
-                  // Puscici premikata med zavihkoma, kot predvideva vzorec WAI-ARIA za zavihke.
-                  if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-                    const next = scope === "active" ? "history" : "active";
-                    setScope(next);
-                    document.getElementById(`${tabsId}-${next}`)?.focus();
-                  }
-                }}
-                className={`h-7 cursor-pointer rounded-[7px] px-3.5 text-[12px] font-medium transition-colors ${
-                  selected ? "bg-space-600 text-ink shadow-sm" : "text-ink-dim hover:text-ink"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+      {signInFirst ? (
+        <div className="px-5 py-4">
+          <SignInPrompt purpose="list" />
         </div>
-        <div className="flex items-center gap-2 text-[11px] text-ink-faint">
-          <span aria-hidden>Per page</span>
-          <Segmented value={pageSize} onChange={setPageSize} options={PAGE_SIZE_OPTIONS} label="Reminders per page" size="sm" />
-        </div>
-      </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2 px-5 pt-3">
+            <div role="tablist" aria-label="Reminder lists" className="inline-flex rounded-[10px] border border-line bg-space-950/60 p-[3px]">
+              {TABS.map((tab) => {
+                const selected = tab.scope === scope;
+                return (
+                  <button
+                    key={tab.scope}
+                    type="button"
+                    role="tab"
+                    id={`${tabsId}-${tab.scope}`}
+                    aria-selected={selected}
+                    aria-controls={`${tabsId}-panel`}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => setScope(tab.scope)}
+                    onKeyDown={(event) => {
+                      // Puscici premikata med zavihkoma, kot predvideva vzorec WAI-ARIA za zavihke.
+                      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                        const next = scope === "active" ? "history" : "active";
+                        setScope(next);
+                        document.getElementById(`${tabsId}-${next}`)?.focus();
+                      }
+                    }}
+                    className={`h-7 cursor-pointer rounded-[7px] px-3.5 text-[12px] font-medium transition-colors ${
+                      selected ? "bg-space-600 text-ink shadow-sm" : "text-ink-dim hover:text-ink"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-ink-faint">
+              <span aria-hidden>Per page</span>
+              <Segmented value={pageSize} onChange={setPageSize} options={PAGE_SIZE_OPTIONS} label="Reminders per page" size="sm" />
+            </div>
+          </div>
 
-      <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${scope}`} className="flex min-h-0 flex-1 flex-col">
-        {/* key: nov seznam ob menjavi zavihka ali velikosti strani, da se ne pokaze stran drugega
-            zavihka (keepPreviousData) in da se odmik (offset) vrne na zacetek. */}
-        <ReminderList key={`${scope}-${limit}`} scope={scope} limit={limit} onClose={onClose} />
-      </div>
+          <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${scope}`} className="flex min-h-0 flex-1 flex-col">
+            {/* key: nov seznam ob menjavi zavihka ali velikosti strani, da se ne pokaze stran drugega
+                zavihka (keepPreviousData) in da se odmik (offset) vrne na zacetek. */}
+            <ReminderList key={`${scope}-${limit}`} scope={scope} limit={limit} onClose={onClose} />
+          </div>
+        </>
+      )}
     </Modal>
   );
 }
@@ -131,23 +143,6 @@ function ActiveCount({ limit }: { limit: number }) {
     >
       {count} / {LIMITS.maxActiveReminders} active
     </span>
-  );
-}
-
-function LiveModeNotice() {
-  const source = useSettings((state) => state.notificationSource);
-  if (source !== "live") {
-    return null;
-  }
-  return (
-    <div className="mx-5 mt-3 flex gap-2 rounded-lg border border-line bg-white/[0.03] px-3 py-2 text-[12px] text-ink-dim">
-      <Info size={14} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-      <p>
-        Live mode. The notification service requires Keycloak sign-in, which is not connected yet, so expect{" "}
-        <span className="num text-ink">401</span> or <span className="num text-ink">501</span>. Switch the reminder
-        API to Demo to try the full flow.
-      </p>
-    </div>
   );
 }
 
@@ -241,6 +236,7 @@ function ListBody({ query, scope, onSelectSatellite, onCancel, cancellingId, onF
         heading={scope === "active" ? "Could not load your reminders" : "Could not load your reminder history"}
         onRetry={() => void query.refetch()}
         retrying={query.isFetching}
+        actions={<AuthErrorActions error={query.error} />}
       />
     );
   }

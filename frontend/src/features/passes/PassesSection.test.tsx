@@ -92,6 +92,46 @@ describe("PassesSection", () => {
     expect(passesRequests()).toBe(1);
   });
 
+  it("after returning from sign-in, reopens the waiting reminder and reloads the same passes", async () => {
+    resetUi("25544");
+    // To stanje po vrnitvi s Keycloaka nastavi auth/returnState.ts.
+    useUi.setState({
+      reminderDraft: {
+        noradId: 25544,
+        satelliteName: "ISS (ZARYA)",
+        request: { latitude: "46.0569", longitude: "14.5058", altitudeMeters: "295", days: "3" },
+        pass: {
+          startTime: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+          endTime: new Date(Date.now() + 2 * 60 * 60_000 + 5 * 60_000).toISOString(),
+          maxElevationDegrees: 61.2,
+        },
+      },
+    });
+    renderWithQuery(<PassesSection satellite={{ noradId: 25544, name: "ISS (ZARYA)", nameKnown: true }} />);
+
+    const dialog = screen.getByRole("dialog", { name: "Create reminder" });
+    expect(within(dialog).getByText("61.2°")).toBeInTheDocument();
+    expect(screen.getByLabelText("Days ahead")).toHaveValue("3");
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(passesRequests()).toBe(1);
+  });
+
+  it("does not show another satellite's waiting reminder", () => {
+    resetUi("20580");
+    useUi.setState({
+      reminderDraft: {
+        noradId: 25544,
+        satelliteName: "ISS (ZARYA)",
+        request: { latitude: "46.0569", longitude: "14.5058", altitudeMeters: "295", days: "3" },
+        pass: { startTime: "2030-01-01T18:30:00Z", endTime: "2030-01-01T18:35:00Z", maxElevationDegrees: 61.2 },
+      },
+    });
+    renderWithQuery(<PassesSection satellite={{ noradId: 20580, name: "HST", nameKnown: true }} />);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(passesRequests()).toBe(0);
+  });
+
   it("explains when the browser cannot share the location", async () => {
     const user = userEvent.setup();
     renderPasses(25544, "ISS (ZARYA)");

@@ -9,7 +9,7 @@ import { persist } from "zustand/middleware";
 export type DataSource = "live" | "demo";
 
 /**
- * Identiteta v demo nacinu. Ker Keycloak se ni povezan, z njo pokazemo razliko med
+ * Identiteta v demo nacinu. Mock nima Keycloaka, zato z njo pokazemo razliko med
  * 401 (ni prijave), 403 (nepotrjen e-naslov) in uspesnim klicem.
  */
 export type DemoIdentity = "signed-out" | "unverified" | "verified";

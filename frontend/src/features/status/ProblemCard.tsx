@@ -2,6 +2,7 @@
  * Prikaz napake API-ja: statusna koda, naslov, podrobnosti, napake po poljih, odstevanje
  * Retry-After in surov odgovor. Uporabljajo jo vse sekcije, da so napake povsod videti enako.
  */
+import type { ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 import type { ApiError } from "@/api/problem";
 import { StatusBadge, statusTone, type StatusTone } from "./StatusBadge";
@@ -27,7 +28,7 @@ export function explainError(error: ApiError): string | null {
   }
   switch (error.status) {
     case 401:
-      return "You need to sign in for this. Keycloak sign-in is not connected yet, so live reminder calls are rejected.";
+      return "This call needs a signed-in user: the request had no access token the service accepts.";
     case 403:
       return "Your account cannot do this. Creating a reminder needs a verified email address.";
     case 404:
@@ -66,10 +67,12 @@ interface ProblemCardProps {
   heading?: string;
   onRetry?: () => void;
   retrying?: boolean;
+  /** Dodatna dejanja pod razlago, npr. gumb za prijavo ob 401 (features/account/AuthPrompts). */
+  actions?: ReactNode;
   className?: string;
 }
 
-export function ProblemCard({ error, heading, onRetry, retrying = false, className = "" }: ProblemCardProps) {
+export function ProblemCard({ error, heading, onRetry, retrying = false, actions, className = "" }: ProblemCardProps) {
   const tone = statusTone(error.status);
   const secondsLeft = useCountdown(error.retryAt);
   const explanation = explainError(error);
@@ -96,6 +99,7 @@ export function ProblemCard({ error, heading, onRetry, retrying = false, classNa
         </p>
       )}
       {explanation !== null && <p className="mt-1.5 text-[12px] text-ink-dim">{explanation}</p>}
+      {actions}
 
       {error.fieldErrors.length > 0 && (
         <ul className="mt-2 space-y-1">

@@ -54,6 +54,10 @@ export default defineConfig(() => {
     },
     server: {
       port: 5173,
+      // Keycloak dovoli vrnitev samo na http://localhost:5173/ (infra/keycloak/satellix-realm.json).
+      // Ce so vrata zasedena, naj se zagon ustavi z napako; Vite bi sicer tiho izbral 5174 in
+      // prijava bi padla z "Invalid parameter: redirect_uri".
+      strictPort: true,
       proxy: {
         "/api/satellite": backendProxy("satellite service", satelliteTarget, "/api/satellite"),
         "/api/notification": backendProxy(

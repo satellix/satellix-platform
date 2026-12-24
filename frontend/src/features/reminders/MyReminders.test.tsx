@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notificationApi, unwrap } from "@/api/client";
+import { useRequestLog } from "@/state/requestLog";
 import { useSettings } from "@/state/settings";
 import { useUi } from "@/state/ui";
 import { useToasts } from "@/features/status/toasts";
@@ -104,14 +105,30 @@ describe("MyReminders", () => {
     expect(useUi.getState().remindersOpen).toBe(false);
   });
 
-  it("shows 401 with an explanation when signed out", async () => {
+  it("with client checks on, asks a signed-out user to sign in and sends nothing", async () => {
+    const user = userEvent.setup();
     useSettings.setState({ demoIdentity: "signed-out" });
+    openDrawer();
+    const dialog = screen.getByRole("dialog", { name: /My reminders/ });
+
+    expect(within(dialog).getByText("Sign in to see your reminders")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("tab")).not.toBeInTheDocument();
+    expect(useRequestLog.getState().entries).toHaveLength(0);
+
+    // Po "prijavi" (v demo nacinu preklop identitete) se seznam nalozi.
+    await user.click(within(dialog).getByRole("button", { name: "Use the verified demo identity" }));
+    expect(await within(dialog).findByText("No upcoming reminders")).toBeInTheDocument();
+  });
+
+  it("with client checks off, shows 401 with an explanation when signed out", async () => {
+    useSettings.setState({ demoIdentity: "signed-out", clientChecks: false });
     openDrawer();
     const dialog = screen.getByRole("dialog", { name: /My reminders/ });
 
     const alert = await within(dialog).findByRole("alert");
     expect(within(alert).getByTitle("HTTP 401 Unauthorized")).toBeInTheDocument();
-    expect(within(alert).getByText(/You need to sign in/)).toBeInTheDocument();
+    expect(within(alert).getByText(/needs a signed-in user/)).toBeInTheDocument();
+    expect(within(alert).getByText("You are not signed in.")).toBeInTheDocument();
     expect(within(dialog).queryByText(/\/ 5 active/)).not.toBeInTheDocument();
   });
 });
