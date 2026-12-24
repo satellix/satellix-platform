@@ -1,0 +1,267 @@
+@import "tailwindcss";
+
+/*
+ * Oblikovni zetoni (design tokens). Tailwind 4 iz @theme naredi razrede, npr. bg-space-900,
+ * text-ink-dim, border-line, text-ok. Barve so na enem mestu, da je videz enoten.
+ */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-space-950: #03050a;
+  --color-space-900: #070b14;
+  --color-space-800: #0d1322;
+  --color-space-700: #151d31;
+  --color-space-600: #212b45;
+
+  --color-line: rgb(148 163 184 / 0.16);
+  --color-line-strong: rgb(148 163 184 / 0.3);
+
+  --color-ink: #e7edf8;
+  --color-ink-dim: #a3afc4;
+  --color-ink-faint: #6b7890;
+
+  --color-accent: #6cc7ff;
+  --color-accent-strong: #2ea8ff;
+
+  /* Barve razredov statusnih kod: 2xx, 4xx, 5xx, brez odgovora, mock. */
+  --color-ok: #4ade80;
+  --color-warn: #fbbf24;
+  --color-err: #fb7185;
+  --color-idle: #94a3b8;
+  --color-mock: #c4a5ff;
+
+  --shadow-panel: 0 24px 60px -20px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(148 163 184 / 0.08);
+
+  --animate-fade-in: fade-in 0.18s ease-out;
+  --animate-slide-in-right: slide-in-right 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-slide-up: slide-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-shimmer: shimmer 1.4s linear infinite;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slide-in-right {
+    from { opacity: 0; transform: translateX(24px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--color-space-950);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Viden fokus za tipkovnico (dostopnost), brez obrobe ob kliku z misko. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(108 199 255 / 0.3);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.3) transparent;
+  }
+
+  /* Uporabniki, ki ne zelijo animacij, jih ne dobijo. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/*
+ * Skupni gradniki vmesnika. Napisani so kot razredi, da jih vsi deli aplikacije uporabljajo
+ * enako in se videz ne razhaja.
+ */
+@layer components {
+  /* Polprosojna "steklena" plosca nad globusom. */
+  .glass {
+    background: rgb(9 13 24 / 0.78);
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+    box-shadow: var(--shadow-panel);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--color-line);
+    background: rgb(148 163 184 / 0.08);
+    color: var(--color-ink);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
+  }
+  .btn:hover:not(:disabled) {
+    background: rgb(148 163 184 / 0.16);
+    border-color: var(--color-line-strong);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: linear-gradient(180deg, #3fb2ff, #1d8de6);
+    border-color: transparent;
+    color: #03121f;
+    font-weight: 600;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, #62c2ff, #2b9cf2);
+    border-color: transparent;
+  }
+  .btn-ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--color-ink-dim);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    color: var(--color-ink);
+  }
+  .btn-danger {
+    color: var(--color-err);
+    border-color: rgb(251 113 133 / 0.35);
+    background: rgb(251 113 133 / 0.08);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: rgb(251 113 133 / 0.16);
+    border-color: rgb(251 113 133 / 0.55);
+  }
+  .btn-sm {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+  .btn-icon {
+    width: 34px;
+    padding: 0;
+  }
+  .btn-icon.btn-sm {
+    width: 28px;
+  }
+
+  .input {
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--color-line);
+    background: rgb(3 5 10 / 0.55);
+    color: var(--color-ink);
+    font-size: 13px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .input::placeholder {
+    color: var(--color-ink-faint);
+  }
+  .input:hover {
+    border-color: var(--color-line-strong);
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px rgb(108 199 255 / 0.18);
+  }
+  /* Stanje polja: napaka (blokira) in opozorilo (preverjanje je izklopljeno, poslano bo tako kot je). */
+  .input[data-state="error"] {
+    border-color: var(--color-err);
+    box-shadow: 0 0 0 3px rgb(251 113 133 / 0.14);
+  }
+  .input[data-state="warn"] {
+    border-color: var(--color-warn);
+    box-shadow: 0 0 0 3px rgb(251 191 36 / 0.12);
+  }
+
+  .label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--color-ink-dim);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--color-line);
+    background: rgb(148 163 184 / 0.08);
+    color: var(--color-ink-dim);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .section-title {
+    color: var(--color-ink-dim);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* Stevilke enake sirine, da se vrednosti med animacijo ne premikajo levo-desno. */
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .skeleton {
+    border-radius: 6px;
+    background: linear-gradient(
+      90deg,
+      rgb(148 163 184 / 0.08) 25%,
+      rgb(148 163 184 / 0.18) 50%,
+      rgb(148 163 184 / 0.08) 75%
+    );
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+  }
+}
