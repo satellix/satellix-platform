@@ -1,0 +1,59 @@
+{
+    "realm": "satellix",
+    "displayName": "Satellix",
+    "enabled": true,
+
+    "registrationAllowed": true,
+    "loginWithEmailAllowed": true,
+    "duplicateEmailsAllowed": false,
+    "resetPasswordAllowed": true,
+    "verifyEmail": false,
+
+    "smtpServer": {
+        "host": "mailpit",
+        "port": "1025",
+        "from": "noreply@satellix.local",
+        "fromDisplayName": "Satellix",
+        "auth": "false",
+        "ssl": "false",
+        "starttls": "false"
+    },
+
+    "clients": [
+        {
+            "clientId": "satellix-web",
+            "name": "Satellix Web",
+            "enabled": true,
+            "protocol": "openid-connect",
+
+            "publicClient": true,
+            "standardFlowEnabled": true,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "serviceAccountsEnabled": false,
+
+            "redirectUris": ["http://localhost:5173/"],
+
+            "webOrigins": ["http://localhost:5173"],
+
+            "attributes": {
+                "pkce.code.challenge.method": "S256"
+            },
+
+            "defaultClientScopes": ["basic", "profile", "email"],
+
+            "protocolMappers": [
+                {
+                    "name": "notification-api-audience",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "notification-api",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        }
+    ]
+}

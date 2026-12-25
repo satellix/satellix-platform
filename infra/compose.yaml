@@ -1,0 +1,29 @@
+# https://www.keycloak.org/getting-started/getting-started-docker
+name: satellix
+
+# vsaka storitev se izvaja znotraj svojega docker containerja
+services:
+    keycloak:
+        image: quay.io/keycloak/keycloak:26.8.4
+        command:
+            - start-dev
+            - --import-realm
+        environment:
+            KC_BOOTSTRAP_ADMIN_USERNAME: admin
+            KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD} # poisci env variablo KEYCLOAK_ADMIN_PASSWORD ali izpisi napako
+            KC_HOSTNAME: http://localhost:8082
+        ports:
+            - "127.0.0.1:8082:8080" # preslikaj localhost:8082 -> keycloak:8080
+        volumes:
+            - keycloak-data:/opt/keycloak/data
+            - ./keycloak:/opt/keycloak/data/import:ro
+        depends_on: # najprej zazeni mailpit
+            - mailpit
+
+    mailpit:
+        image: axllent/mailpit:v1.35.1
+        ports:
+            - "127.0.0.1:8025:8025"
+
+volumes:
+    keycloak-data:

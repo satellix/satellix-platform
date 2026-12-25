@@ -1,0 +1,13 @@
+// #DISCLOSURE:AI
+// (ne morem napisati komentarja v json datoteko)
+// pomoc z realm setupom in vsemi polji kaj pomenijo
+
+"verifyEmail": false
+\-> veifyEmail je false ker bi to pomeni da bi keycloak hotel preverjen mail se preden bi izdal zetone zato raje
+    v notification service preverjam email_verified
+
+"defaultClientScopes": [
+    "basic",             -> osnovni podatki, med njimi `sub`
+    "profile",           -> podatki uporabniskega profila
+    "email"              -> `email` in `email_verified`
+]
